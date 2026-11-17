@@ -9,7 +9,20 @@ import '../domain/players.dart';
 class Tournament {
   final String id, name;
   final List<String> teams;
-  Tournament(this.id,this.name,Iterable<String> sides): teams=List.unmodifiable(sides);
+  final int oversPerInnings;
+  final Map<String,int> matchNumbers;
+  Tournament(this.id,this.name,Iterable<String> sides,
+      {this.oversPerInnings=defaultOvers,Map<String,int> matchNumbers=const {}})
+      : teams=List.unmodifiable(sides), matchNumbers=Map.unmodifiable(matchNumbers);
+  Tournament copy({List<String>? teams,Map<String,int>? numbers}) =>
+      Tournament(id,name,teams??this.teams,oversPerInnings:oversPerInnings,
+        matchNumbers:numbers??matchNumbers);
+  Tournament numberFixtures(Iterable<String> ids) {
+    final numbers={...matchNumbers};
+    var last=numbers.values.fold<int>(0,(a,b)=>a>b?a:b);
+    for(final id in ids){numbers.putIfAbsent(id,()=>++last);}
+    return copy(numbers:numbers);
+  }
   List<int>? identify(List<String> names) {
     final slots=names.map((n)=>teams.indexWhere((t)=>t.toLowerCase()==n.toLowerCase())).toList();
     if(teams.length==2 && slots.where((i)=>i<0).length==1){
@@ -18,8 +31,9 @@ class Tournament {
     }
     return slots.contains(-1) || slots[0]==slots[1]?null:slots;
   }
-  Json get json=>{'id':id,'name':name,'teams':teams};
-  factory Tournament.read(Json j)=>Tournament(j['id'],j['name'],List<String>.from(j['teams']));
+  Json get json=>{'id':id,'name':name,'teams':teams,'overs':oversPerInnings,'numbers':matchNumbers};
+  factory Tournament.read(Json j)=>Tournament(j['id'],j['name'],List<String>.from(j['teams']),
+    oversPerInnings:j['overs']??defaultOvers,matchNumbers:Map<String,int>.from(j['numbers']??{}));
 }
 
 class MatchItem {
@@ -185,6 +199,15 @@ class MatchArchive extends ChangeNotifier {
       profiles={for(final v in (j['profiles']??[]))v['id'] as String:Profile.read(v)};
       squads={for(final e in Map<String,dynamic>.from(j['teams']??{}).entries)e.key:List<String>.from(e.value)};
       for(final m in matches){games[m.id]=await _read(m.id);}
+      var assigned=false;
+      tournaments=[for(final t in tournaments) (() {
+        final missing=matches.where((m)=>m.series==t.id && !t.matchNumbers.containsKey(m.id)).toList()
+          ..sort((a,b){final order=a.created.compareTo(b.created);return order==0?a.id.compareTo(b.id):order;});
+        if(missing.isEmpty)return t;
+        assigned=true;
+        return t.numberFixtures(missing.map((m)=>m.id));
+      })()];
+      if(assigned && j['version']==3)await _commit(matches,tournaments);
       if(j['version']!=3){
         migrating=true;
         try{
@@ -211,7 +234,8 @@ class MatchArchive extends ChangeNotifier {
     final slots=series==null?null:tournaments.firstWhere((t)=>t.id==series).identify(game.teams);
     if(series!=null && slots==null)throw StateError('Choose two tournament teams');
     final item=MatchItem.describe(_id('m'),series,DateTime.now().millisecondsSinceEpoch,game,slots:slots);
-    await _commit([item,...matches],tournaments,writes:{item.id:jsonEncode(game.json)});
+    final numbered=[for(final t in tournaments) if(t.id==series)t.numberFixtures([item.id]) else t];
+    await _commit([item,...matches],numbered,writes:{item.id:jsonEncode(game.json)});
     return item;
   });
   Future<Game> open(String id) async {
@@ -251,7 +275,7 @@ class MatchArchive extends ChangeNotifier {
       final names=[...t.teams];
       proposals[t.id]?.forEach((slot,choices){if(choices.length==1)names[slot]=choices.single;});
       final accepted=names.map((s)=>s.toLowerCase()).toSet().length==names.length;
-      final revised=Tournament(t.id,t.name,accepted?names:t.teams);
+      final revised=t.copy(teams:accepted?names:t.teams);
       series.add(revised);
       for(var i=0;i<items.length;i++){
         final item=items[i];
@@ -287,7 +311,7 @@ class MatchArchive extends ChangeNotifier {
       if(names.map((s)=>s.trim().toLowerCase()).toSet().length!=names.length){
         throw ArgumentError('Each tournament team needs a distinct name.');
       }
-      series=[for(final other in tournaments) if(other.id==t.id)Tournament(t.id,t.name,names) else other];
+      series=[for(final other in tournaments) if(other.id==t.id)t.copy(teams:names) else other];
       for(var i=0;i<items.length;i++){
         final m=items[i];
         if(m.id==id || m.series!=t.id || m.slots==null)continue;
@@ -300,10 +324,11 @@ class MatchArchive extends ChangeNotifier {
     }
     await _commit(items,series,writes:writes);
   });
-  Future<Tournament> tournament(String name,List<String> teams)=>_ordered(() async {
+  Future<Tournament> tournament(String name,List<String> teams,{int oversPerInnings=defaultOvers})=>_ordered(() async {
+    if(oversPerInnings<1 || oversPerInnings>999)throw ArgumentError('Choose 1–999 overs.');
     if(teams.length<2 || teams.map((v)=>v.trim().toLowerCase()).toSet().length!=teams.length ||
         teams.any((v)=>v.trim().isEmpty)) throw ArgumentError('Choose distinct teams');
-    final t=Tournament(_id('s'),name.trim().isEmpty?'Series ${tournaments.length+1}':name.trim(),teams);
+    final t=Tournament(_id('s'),name.trim().isEmpty?'Series ${tournaments.length+1}':name.trim(),teams,oversPerInnings:oversPerInnings);
     await _commit(matches,[t,...tournaments]);
     return t;
   });

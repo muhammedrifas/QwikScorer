@@ -16,6 +16,43 @@ function disclosure(id,label){
   d.addEventListener('toggle',()=>{if(d.isConnected){if(d.open)opened.add(id);else opened.delete(id);}});
   return d;
 }
+function matchSummary(card,innings,count){
+  const box=elem('div');
+  box.className='match-summary';
+  const phase=card.phase || (card.status==='In play'?'live':count===2?'final':'break');
+  const top=elem('div');
+  top.className='fixture-line';
+  const title=elem('div');
+  if(card.matchNumber)title.append(elem('small','Match '+card.matchNumber));
+  title.append(elem('h2',card.title));
+  const badge=elem('span',phase==='live'?'Live':phase==='break'?'Innings break':'Final');
+  badge.className='phase '+phase;
+  top.append(title,badge);
+  const line=elem('div');
+  line.className='score-line';
+  line.append(elem('strong',innings.score),elem('span',innings.team));
+  let situation=innings.overs+' / '+card.overs+' overs';
+  if(phase==='final')situation=card.status;
+  else if(phase==='live' && card.target && Number.isInteger(innings.legalBalls)){
+    situation+=' · Need '+(card.target-innings.runs)+' from '+(6*card.overs-innings.legalBalls)+' balls';
+  }else if(card.target)situation+=' · Target '+card.target;
+  else if(phase==='break')situation+=' · '+card.status;
+  box.append(top,line,elem('p',situation));
+  if(phase==='live'){
+    const pair=elem('div');pair.className='crease-pair';
+    for(const [label,name] of [['Batting',innings.striker],['Bowling',innings.bowler]]){
+      const player=elem('div');player.append(elem('small',label),elem('span',name));pair.append(player);
+    }
+    box.append(pair);
+    const marks=rows(innings.over);
+    if(marks.length){
+      const over=elem('div');over.className='over-strip';over.append(elem('small','Recent over'));
+      for(const mark of marks)over.append(elem('span',mark==='0'?'•':mark));
+      box.append(over);
+    }
+  }
+  return box;
+}
 function render(){
   const root=snapshot||{},list=byId('matches'),stats=byId('stats');
   byId('title').textContent=root.title||'Scoreboard unavailable';
@@ -23,11 +60,8 @@ function render(){
   for(const id of rows(root.order)){
     const card=root[id];if(!card)continue;
     const innings=rows(card.innings),s=innings.at(-1);if(!s)continue;
-    const a=elem('article'),score=elem('p',s.team+'  '+s.score);
-    score.className='score';
-    a.append(elem('h2',card.title),score,elem('p',s.overs+' / '+card.overs+' overs · '+card.status+
-      (card.target?' · Target '+card.target:'')),elem('p','Batting · '+s.striker+'   Bowling · '+s.bowler));
-    if(rows(s.over).length)a.append(elem('p','Recent over · '+rows(s.over).join('  ')));
+    const a=elem('article');
+    a.append(matchSummary(card,s,innings.length));
     const d=disclosure(id,'Full scorecard');
     for(const inn of innings){
       d.append(elem('h3',inn.team+'  '+inn.score+' ('+inn.overs+' ov)'),elem('p','Extras '+inn.extras),

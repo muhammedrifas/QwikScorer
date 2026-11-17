@@ -5,7 +5,7 @@ Offline scoring, the directory, tournaments and stats work before Firebase is co
 ## Connect a Firebase project
 
 1. Create a Firebase project on Spark. Create its default Realtime Database and register a Web app. Copy the Web API key and the exact regional database URL from Firebase. Enable **Authentication → Sign-in method → Anonymous**.
-2. Install the Firebase CLI and sign in with the project owner account. From the Crease project root run `firebase deploy --only database,hosting --project YOUR_PROJECT_ID`. This installs the bundled database rules and static viewer on the project's default Hosting site. Use a dedicated project because this deploy replaces that database's rules and Hosting release.
+2. Install the Firebase CLI and sign in with the project owner account. From the QwikScorer project root run `firebase deploy --only database,hosting --project YOUR_PROJECT_ID`. This installs the bundled database rules and static viewer on the project's default Hosting site. Use a dedicated project because this deploy replaces that database's rules and Hosting release.
 3. Open `https://YOUR_PROJECT_ID.web.app/__/firebase/init.json` and verify that its databaseURL matches the database used by the app. Use the default instance linked to this project.
 4. Build and install the app with these public configuration values. Keep your existing Android signing key for an upgrade.
 

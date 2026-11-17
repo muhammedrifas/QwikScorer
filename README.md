@@ -1,6 +1,6 @@
-# Crease
+# QwikScorer
 
-An offline Android scorer for soft-tennis-ball cricket, built with Flutter and Material 3. The home screen lists recent matches and tournaments. Tap **New match** to score immediately. The initial match is Team A against Team B, six overs per side, with wides and no-balls re-bowled. No setup fields are required.
+An offline Android scorer for soft-tennis-ball cricket, built with Flutter and Material 3. The home screen lists recent matches and tournaments. Tap **New match** to score immediately. The initial match is Team A against Team B, four overs per side, with wides and no-balls re-bowled. No setup fields are required.
 
 ## Run on Android
 
@@ -29,7 +29,7 @@ Open **Player stats** on Home for overall figures or within a tournament for its
 
 Home opens the match archive, including games in progress. **Finished only** filters the list. Opening a completed game gives access to the result, scorecard, delivery history and rematch action.
 
-**New tournament** requires a team count. The title and team names are optional. Within a tournament, use **New match** to choose any two participating teams and which bats first. Editing team names in match settings updates the tournament, its linked scorecards and future fixtures in one transaction. Older fixtures with ambiguous names can be linked to the correct tournament sides when opened. There is no fixture limit. A rematch created within a series stays in that series.
+**New tournament** requires a team count. The title and team names are optional. Overs per innings defaults to four and can be set to 1–999. Use Copy match roster names to copy one name per line from fixtures with a recorded delivery. Within a tournament, use **New match** to choose any two participating teams and which bats first. Editing team names in match settings updates the tournament, its linked scorecards and future fixtures in one transaction. Older fixtures with ambiguous names can be linked to the correct tournament sides when opened. There is no fixture limit. A rematch created within a series stays in that series.
 
 Delete an individual match with its bin button. A tournament’s bin button shows how many matches will be removed and asks for confirmation. Other tournaments and standalone matches are kept.
 

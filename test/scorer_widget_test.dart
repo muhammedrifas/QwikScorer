@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main(){
   testWidgets('first ball, extras, undo, rename, restart and failed save', (t) async {
     final store=MemoryStore();
-    await t.pumpWidget(Crease(store:store));
+    await t.pumpWidget(QwikScorer(store:store));
     await t.pumpAndSettle();
     Future<void> tap(String label) async {
       final item=find.text(label).last;
@@ -35,7 +35,7 @@ void main(){
     await tap('Ball log');
     expect(find.text('Bowler 1 to Nisha'),findsOneWidget);
     await t.pumpWidget(const SizedBox());
-    await t.pumpWidget(Crease(store:store));
+    await t.pumpWidget(QwikScorer(store:store));
     await t.pumpAndSettle();
     await tap('Team A vs Team B');
     expect(find.text('Nisha'),findsOneWidget);

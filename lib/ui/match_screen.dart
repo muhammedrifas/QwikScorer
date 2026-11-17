@@ -103,7 +103,7 @@ class _MatchScreenState extends State<MatchScreen> {
     appBar:AppBar(titleSpacing:16,title:Row(children:[Container(width:30,height:30,
       decoration:BoxDecoration(color:lime,borderRadius:BorderRadius.circular(9)),
       child:const Icon(Icons.sports_cricket,color:ink,size:19)),const SizedBox(width:10),
-      const Text('Crease',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:-1))]),
+      const Text('QwikScorer',style:TextStyle(fontWeight:FontWeight.w900,letterSpacing:-1))]),
       actions:[PopupMenuButton<String>(tooltip:'Match options',onSelected:menu,itemBuilder:(_)=>[
         const PopupMenuItem(value:'share',child:Text('Share live scoreboard')),
         const PopupMenuItem(value:'stats',child:Text('Player stats')),

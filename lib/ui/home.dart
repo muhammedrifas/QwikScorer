@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../domain/match.dart';
 import '../domain/model.dart';
 import '../state/archive.dart';
@@ -50,7 +51,7 @@ class _HomeState extends State<MatchHome> {
     if(series!=null){
       final teams=await sheet<List<String>>(context,'Choose the teams',_Fixture(series!.teams));
       if(teams==null || !mounted)return;
-      game=archive.withTeamRoster(game.copy(teams:teams),series!,series!.identify(teams)!);
+      game=archive.withTeamRoster(game.copy(teams:teams,overs:series!.oversPerInnings),series!,series!.identify(teams)!);
     }
     final item=await archive.create(game,series:series?.id);
     if(mounted)showGame(item,game);
@@ -59,10 +60,24 @@ class _HomeState extends State<MatchHome> {
     Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>MatchHome(archive:archive,live:widget.live,tournament:t)));
   }
   Future<void> createSeries() async {
-    final result=await sheet<(String,List<String>)>(context,'New tournament',const _TournamentForm());
+    final result=await sheet<(String,List<String>,int)>(context,'New tournament',const _TournamentForm());
     if(result==null)return;
-    final t=await archive.tournament(result.$1,result.$2);
+    final t=await archive.tournament(result.$1,result.$2,oversPerInnings:result.$3);
     if(mounted)openSeries(t);
+  }
+  Future<void> copyRoster() async {
+    final names=<String,String>{};
+    for(final game in archive.scoped(series!.id)){
+      if(!game.innings.any((i)=>i.events.any((e)=>e is Ball)))continue;
+      for(final player in game.players.values){
+        final p=archive.profiles[player.profile];
+        if(p!=null)names[p.id]=p.name;
+      }
+    }
+    final sorted=names.values.toList()..sort((a,b)=>a.toLowerCase().compareTo(b.toLowerCase()));
+    if(sorted.isNotEmpty)await Clipboard.setData(ClipboardData(text:sorted.join('\n')));
+    if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+      sorted.isEmpty?'No named players in started matches.':'Copied ${sorted.length} player names.')));
   }
   Future<void> remove({MatchItem? match,Tournament? tournament}) async {
     final count=archive.matches.where((m)=>m.series==tournament?.id).length;
@@ -80,8 +95,8 @@ class _HomeState extends State<MatchHome> {
   @override
   Widget build(BuildContext context)=>ListenableBuilder(listenable:archive,builder:(c,_){
     final items=archive.matches.where((m)=>(series==null || m.series==series!.id) && (!finishedOnly || m.finished)).toList();
-    return Scaffold(appBar:AppBar(title:Text(series?.name??'Crease',style:const TextStyle(fontWeight:FontWeight.w900)),
-      actions:[if(series!=null)IconButton(tooltip:'Share tournament',onPressed:()=>shareScores(c,widget.live,series!.id),icon:const Icon(Icons.share)),if(series!=null)IconButton(tooltip:'Delete tournament',onPressed:busy?null:()=>act(()=>remove(tournament:series)),icon:const Icon(Icons.delete_outline))]),
+    return Scaffold(appBar:AppBar(title:Text(series?.name??'QwikScorer',style:const TextStyle(fontWeight:FontWeight.w900)),
+      actions:[if(series!=null)IconButton(tooltip:'Copy match roster names',onPressed:busy?null:()=>act(copyRoster),icon:const Icon(Icons.copy)),if(series!=null)IconButton(tooltip:'Share tournament',onPressed:()=>shareScores(c,widget.live,series!.id),icon:const Icon(Icons.share)),if(series!=null)IconButton(tooltip:'Delete tournament',onPressed:busy?null:()=>act(()=>remove(tournament:series)),icon:const Icon(Icons.delete_outline))]),
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),
         child:ListView(padding:const EdgeInsets.fromLTRB(16,8,16,32),children:[
         Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:lime,borderRadius:BorderRadius.circular(20)),
@@ -169,6 +184,7 @@ class _TournamentForm extends StatefulWidget {
 }
 class _TournamentState extends State<_TournamentForm> {
   String name='',names='',count='';
+  int? overs=defaultOvers;
   @override
   Widget build(BuildContext c){
     final n=int.tryParse(count)??0;
@@ -179,9 +195,12 @@ class _TournamentState extends State<_TournamentForm> {
       TextField(decoration:const InputDecoration(labelText:'Tournament name (optional)'),maxLength:60,onChanged:(v)=>name=v),
       TextField(decoration:const InputDecoration(labelText:'Number of teams',hintText:'2–256'),keyboardType:TextInputType.number,
         onChanged:(v)=>setState(()=>count=v)),
+      const SizedBox(height:12),TextFormField(initialValue:'$defaultOvers',keyboardType:TextInputType.number,
+        decoration:InputDecoration(labelText:'Overs per innings',errorText:overs==null || overs!<1 || overs!>999?'Enter 1–999 overs':null),
+        onChanged:(v)=>setState(()=>overs=int.tryParse(v.trim()))),
       const SizedBox(height:12),TextField(minLines:2,maxLines:5,decoration:const InputDecoration(labelText:'Team names (optional)',hintText:'One per line or separated by commas'),
         onChanged:(v)=>setState(()=>names=v)),
       if(n>=2 && !valid)const Text('Use distinct team names within the team count.'),
-      const SizedBox(height:16),FilledButton(onPressed:valid?()=>Navigator.pop(c,(name,teams)):null,child:const Text('Create tournament'))]);
+      const SizedBox(height:16),FilledButton(onPressed:valid && overs!=null && overs!>=1 && overs!<=999?()=>Navigator.pop(c,(name,teams,overs!)):null,child:const Text('Create tournament'))]);
   }
 }

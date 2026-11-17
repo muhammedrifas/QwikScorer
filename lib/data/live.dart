@@ -15,13 +15,14 @@ const hostingUrl=String.fromEnvironment('CREASE_VIEWER_URL');
 Json publicCard(Game g){
   final board=scores(g);
   return {'title':g.teams.join(' vs '),'overs':g.overs,
+    'phase':board.last.closed?(board.length==2?'final':'break'):'live',
     'status':board.length==2 && board.last.closed?outcome(g,board):board.last.end??'In play',
     if(board.length==2)'target':board.first.runs+1,
     'innings':[for(int i=0;i<board.length;i++)_innings(g,board[i],g.innings[i].team)]};
 }
 
 Json _innings(Game g,Score s,int team)=>{'team':g.teams[team],'score':'${s.runs}/${s.wickets}',
-  'overs':overText(s.balls),'extras':s.extraRuns,'striker':g.label(s.striker),'bowler':g.label(s.bowler),
+  'runs':s.runs,'legalBalls':s.balls,'overs':overText(s.balls),'extras':s.extraRuns,'striker':g.label(s.striker),'bowler':g.label(s.bowler),
   'over':[for(final l in s.deliveries.where((l)=>l.number~/6==(s.deliveries.lastOrNull?.number??0)~/6))l.ball.mark],
   'bat':[for(final e in s.batting.entries){'name':g.label(e.key),'runs':e.value.runs,'balls':e.value.balls,
     'fours':e.value.fours,'sixes':e.value.sixes,'sr':e.value.balls==0?'—':(100*e.value.runs/e.value.balls).toStringAsFixed(1),
@@ -136,7 +137,7 @@ class LiveScores extends ChangeNotifier{
         final stats=playerStats(ids.map((k)=>archive.games[k]!));
         final fields=<String,dynamic>{'title':series?.name??(game?.teams.join(' vs ')??'Scorecard removed'),
           'order':ids,'stats':[for(final s in stats.entries)s.value.row(archive.profiles[s.key]!.name)],
-          for(final k in ids)k:publicCard(archive.games[k]!)};
+          for(final k in ids)k:{...publicCard(archive.games[k]!),if(series!=null)'matchNumber':series.matchNumbers[k]}};
         await _send('live/$uid/${e.value}',fields);
       }
       if(backup){

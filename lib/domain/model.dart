@@ -1,3 +1,5 @@
+const defaultOvers = 4;
+
 typedef Json = Map<String, dynamic>;
 
 enum BallType { bat, wide, noBall, bye }
@@ -5,7 +7,6 @@ enum Dismissal { bowled, caught, lbw, stumped, hitWicket, runOut }
 extension DismissalName on Dismissal {
   String get label => const ['Bowled', 'Caught', 'LBW', 'Stumped', 'Hit wicket', 'Run out'][index];
 }
-const defaultOvers = 4;
 
 class Player {
   final String id, fallback, name;
@@ -119,7 +120,7 @@ class Game {
   final int overs;
   final bool rebowl;
   Game(Iterable<String> teams, Map<String,Player> players, Iterable<Innings> innings,
-    {this.overs = defaultOvers, this.rebowl = true, Iterable<int?> teamSizes = const [null,null]}) // 4 over games by default
+    {this.overs = defaultOvers, this.rebowl = true, Iterable<int?> teamSizes = const [null,null]})
     : teamSizes = List.unmodifiable(teamSizes), teams = List.unmodifiable(teams),
     players = Map.unmodifiable(players), innings = List.unmodifiable(innings);
   Game copy({List<String>? teams, Map<String,Player>? players, List<Innings>? innings,
