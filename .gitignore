@@ -1,0 +1,10 @@
+.dart_tool/
+build/
+.flutter-plugins-dependencies
+android/.gradle/
+android/local.properties
+android/key.properties
+android/gradle/wrapper/gradle-wrapper.jar
+*.jks
+*.keystore
+env.json
