@@ -99,29 +99,71 @@ class MatchArchive extends ChangeNotifier {
     }
     await _commit(matches,tournaments,people:people,writes:changed);
   });
-  Future<void> teamRoster(String series,int slot,List<String> members)=>_ordered(() async{
-    final tournament=tournaments.firstWhere((t)=>t.id==series);
-    if(slot<0 || slot>=tournament.teams.length || members.any((id)=>!profiles.containsKey(id))){
-      throw ArgumentError('Unknown team or player.');
-    }
-    final key=squadKey(series,slot);
-    final added=members.toSet().difference((squads[key]??[]).toSet());
-    final teams={...squads,key:members.toSet().toList()};
-    final writes=<String,String>{};
-    for(final item in matches.where((m)=>m.series==series && !m.finished && m.slots?.contains(slot)==true)){
-      final side=item.slots!.indexOf(slot);
-      final game=games[item.id]!;
-      final squad=Squad(game.players);
-      for(final id in added){
-        if(squad.players.values.any((p)=>p.profile==id))continue;
-        final profile=profiles[id]!;
-        final local=squad.add(side,'Player',profile.name);
-        squad.players[local]=Player(local,side,squad.players[local]!.fallback,profile.name,id);
+  Future<void> teamRoster(
+  String series,
+  int slot,
+  List<String> members,
+) => _ordered(() async {
+  final tournament = tournaments.firstWhere((t) => t.id == series);
+
+  if (slot < 0 ||
+      slot >= tournament.teams.length ||
+      members.any((id) => !profiles.containsKey(id))) {
+    throw ArgumentError('Unknown team or player.');
+  }
+
+  final key = squadKey(series, slot);
+  final previous = (squads[key] ?? <String>[]).toSet();
+  final selected = members.toSet();
+  final added = selected.difference(previous);
+  final removed = previous.difference(selected);
+  final writes = <String, String>{};
+
+  for (final item in matches.where((m) =>
+      m.series == series &&
+      !m.finished &&
+      m.slots?.contains(slot) == true)) {
+    final side = item.slots!.indexOf(slot);
+    final game = games[item.id]!;
+    final squad = Squad(game.players);
+    final locked = rosterLocks(game);
+
+    final departing = squad.players.values
+        .where((p) => p.team == side && removed.contains(p.profile))
+        .toList();
+
+    for (final p in departing) {
+      if (locked.contains(p.id)) {
+        throw ArgumentError(
+          '${p.label} is selected or referenced in an ongoing match. '
+          'Replace an unused opening player before removing them.',
+        );
       }
-      if(squad.players.length!=game.players.length)writes[item.id]=jsonEncode(game.copy(players:squad.players).json);
+      squad.players.remove(p.id);
     }
-    await _commit(matches,tournaments,rosters:teams,writes:writes);
-  });
+
+    for (final id in added) {
+      if (squad.players.values.any((p) => p.profile == id)) continue;
+
+      final profile = profiles[id]!;
+      final local = squad.add(side, 'Player', profile.name);
+      squad.players[local] = Player(
+        local, side, squad.players[local]!.fallback, profile.name, id,
+      );
+    }
+
+    writes[item.id] = jsonEncode(
+      game.copy(players: squad.players).json,
+    );
+  }
+
+  await _commit(
+    matches,
+    tournaments,
+    rosters: {...squads, key: selected.toList()},
+    writes: writes,
+  );
+});
   Game withTeamRoster(Game game,Tournament t,List<int> slots){
     final squad=Squad(game.players);
     for(int team=0;team<2;team++){

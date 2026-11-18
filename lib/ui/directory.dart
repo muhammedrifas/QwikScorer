@@ -97,6 +97,16 @@ class _MemberState extends State<MemberPicker>{
   Widget build(BuildContext c)=>ListenableBuilder(listenable:widget.archive,builder:(c,_){
     final people=widget.archive.frequent(query);
     final exact=widget.archive.named(query);
+    final selectedPeople = widget.selected
+      .map((id) => widget.archive.profiles[id])
+      .whereType<Profile>();
+    final suggestions = people.where(
+      (p) => !widget.selected.contains(p.id),
+    );
+    final visiblePeople = [
+      ...selectedPeople,
+      ...(query.trim().isEmpty ? suggestions.take(25) : suggestions),
+    ];
     return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       TextField(maxLength:64,decoration:const InputDecoration(labelText:'Search or add player',
         prefixIcon:Icon(Icons.search)),onChanged:(s)=>setState(()=>query=s)),
@@ -110,7 +120,7 @@ class _MemberState extends State<MemberPicker>{
             if(!widget.blocked.contains(id) && !widget.selected.contains(id))widget.toggle(id);
           }
         }),
-      Wrap(spacing:6,runSpacing:4,children:[for(final p in query.trim().isEmpty?people.take(25):people)
+      Wrap(spacing:6,runSpacing:4,children:[for(final p in visiblePeople)
         FilterChip(label:Text(p.name),selected:widget.selected.contains(p.id),
           onSelected:widget.blocked.contains(p.id)?null:(_)=>widget.toggle(p.id))])]);
   });

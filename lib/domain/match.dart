@@ -2,6 +2,13 @@ import 'model.dart';
 import 'corrections.dart';
 import 'score.dart';
 
+Set<String> rosterLocks(Game game) {
+  final unnamed = game.copy(players: {
+    for (final p in game.players.values) p.id: p.rename(''),
+  });
+  return trimUnused(unnamed).players.keys.toSet();
+}
+
 class Squad {
   final Map<String,Player> players;
   Squad(Map<String,Player> source) : players = Map.of(source);
