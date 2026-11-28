@@ -8,3 +8,7 @@ android/gradle/wrapper/gradle-wrapper.jar
 *.jks
 *.keystore
 env.json
+.env
+.env.*
+*service-account*.json
+*database.rules.json
