@@ -230,6 +230,63 @@ class MatchArchive extends ChangeNotifier {
     tournaments=List.unmodifiable(series);
     notifyListeners();
   }
+  Future<Map<String,String>> exportRecords() async {
+    await _tail;
+    final raw=await store.read('index');
+    return {'index':raw??'{}',for(final e in games.entries)e.key:jsonEncode(e.value.json)};
+  }
+  Future<void> checkpoint(String reason) async {
+    final records=await exportRecords();
+    final keys=List<String>.from(jsonDecode(await store.read('recovery-list')??'[]'));
+    final key='recovery-${randomId()}';
+    await store.change({key:jsonEncode({'reason':reason,'time':DateTime.now().toIso8601String(),'records':records}),
+      'recovery-list':jsonEncode([...keys,key])},[]);
+  }
+  Future<void> checkpointMatch(String id) => _ordered(()async{
+    final game=games[id];
+    if(game==null)throw StateError('Match no longer exists.');
+    final keys=List<String>.from(jsonDecode(await store.read('recovery-list')??'[]'));
+    final own=<String>[];
+    for(final key in keys){
+      final raw=await store.read(key);
+      if(raw!=null){final saved=jsonDecode(raw);if(saved['kind']=='match' && saved['matchId']==id)own.add(key);}
+    }
+    final expired=own.take(own.length>=10?own.length-9:0).toList();
+    final key='recovery-${randomId()}';
+    await store.change({key:jsonEncode({'kind':'match','matchId':id,'game':game.json,
+      'reason':'Before editing ${game.teams.join(' vs ')}','time':DateTime.now().toIso8601String()}),
+      'recovery-list':jsonEncode([...keys.where((k)=>!expired.contains(k)),key])},expired);
+  });
+  Future<void> restoreMatchSnapshot(Json saved)async{
+    final id=saved['matchId'] as String;
+    if(!games.containsKey(id))throw StateError('This match was deleted. Use an archive recovery snapshot to recover deleted matches.');
+    final game=Game.read(Map<String,dynamic>.from(saved['game']));
+    validateSavedMatch(game);
+    if(game.players.values.any((p)=>p.profile!=null && !profiles.containsKey(p.profile)))
+      throw StateError('Player profiles are missing. Restore the matching archive snapshot instead.');
+    await checkpointMatch(id);
+    await update(id,game);
+  }
+  Future<void> restoreRecords(Map<String,String> records) async {
+    final index=jsonDecode(records['index']??'null');
+    if(index is! Map || index['version']!=3)throw const FormatException('Unsupported backup index');
+    final items=(index['matches'] as List).map((v)=>MatchItem.read(v)).toList();
+    final people={for(final p in index['profiles'] as List) p['id'] as String};
+    for(final item in items){
+      final raw=records[item.id];
+      if(raw==null)throw const FormatException('Incomplete backup');
+      final game=Game.read(jsonDecode(raw));validateSavedMatch(game);
+      if(game.players.values.any((p)=>p.profile!=null && !people.contains(p.profile)))
+        throw const FormatException('Backup has missing players');
+    }
+    for(final t in index['tournaments'] as List){Tournament.read(t);}
+    await checkpoint('Before cloud/recovery restore');
+    await _ordered(()async{
+      await store.change({'index':records['index']!,for(final m in items)m.id:records[m.id]!},[]);
+      games.clear();
+      await load();notifyListeners();
+    });
+  }
   bool migrating=false;
   Future<void> load() async {
     final raw=await store.read('index');

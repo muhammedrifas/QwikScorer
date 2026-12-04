@@ -24,3 +24,9 @@ thead{color:#ffcc89;background:#263736}tbody tr:nth-child(even){background:#2330
 .over-strip{flex-wrap:wrap;gap:.35rem}
 .over-strip small{margin-right:.4rem}
 .over-strip span{min-width:1.7rem;padding:.1rem .35rem;text-align:center;border-radius:.4rem;background:#2f4039;font-variant-numeric:tabular-nums}
+
+.score-line:has(.team-score-row){display:block}
+.team-score-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.35rem 1rem;padding:.8rem 0;border-bottom:1px solid #354541}
+.team-score-row>span{overflow-wrap:anywhere;font-weight:700}
+.team-score-row>strong{font-size:2rem;white-space:nowrap}
+.team-score-row>small{grid-column:2;text-align:right;color:#bdcbc7}

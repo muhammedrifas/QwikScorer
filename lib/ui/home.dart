@@ -10,6 +10,7 @@ import 'directory.dart';
 import 'roster.dart';
 import '../data/live.dart';
 import 'sharing.dart';
+import 'cloud_account.dart';
 
 class MatchHome extends StatefulWidget {
   final MatchArchive archive;
@@ -96,7 +97,7 @@ class _HomeState extends State<MatchHome> {
   Widget build(BuildContext context)=>ListenableBuilder(listenable:archive,builder:(c,_){
     final items=archive.matches.where((m)=>(series==null || m.series==series!.id) && (!finishedOnly || m.finished)).toList();
     return Scaffold(appBar:AppBar(title:Text(series?.name??'QwikScorer',style:const TextStyle(fontWeight:FontWeight.w900)),
-      actions:[if(series!=null)IconButton(tooltip:'Copy match roster names',onPressed:busy?null:()=>act(copyRoster),icon:const Icon(Icons.copy)),if(series!=null)IconButton(tooltip:'Share tournament',onPressed:()=>shareScores(c,widget.live,series!.id),icon:const Icon(Icons.share)),if(series!=null)IconButton(tooltip:'Delete tournament',onPressed:busy?null:()=>act(()=>remove(tournament:series)),icon:const Icon(Icons.delete_outline))]),
+      actions:[if(series==null)IconButton(tooltip:'Cloud account & recovery',icon:const Icon(Icons.cloud_outlined),onPressed:()=>Navigator.push(context,MaterialPageRoute<void>(builder:(_)=>CloudAccount(widget.live)))),if(series!=null)IconButton(tooltip:'Copy match roster names',onPressed:busy?null:()=>act(copyRoster),icon:const Icon(Icons.copy)),if(series!=null)IconButton(tooltip:'Share tournament',onPressed:()=>shareScores(c,widget.live,series!.id),icon:const Icon(Icons.share)),if(series!=null)IconButton(tooltip:'Delete tournament',onPressed:busy?null:()=>act(()=>remove(tournament:series)),icon:const Icon(Icons.delete_outline))]),
       body:SafeArea(child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:720),
         child:ListView(padding:const EdgeInsets.fromLTRB(16,8,16,32),children:[
         Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:lime,borderRadius:BorderRadius.circular(20)),

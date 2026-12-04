@@ -14,7 +14,7 @@ const hostingUrl=String.fromEnvironment('CREASE_VIEWER_URL');
 
 Json publicCard(Game g){
   final board=scores(g);
-  return {'title':g.teams.join(' vs '),'overs':g.overs,
+  return {'title':g.teams.join(' vs '),'teams':g.teams,'overs':g.overs,
     'phase':board.last.closed?(board.length==2?'final':'break'):'live',
     'status':board.length==2 && board.last.closed?outcome(g,board):board.last.end??'In play',
     if(board.length==2)'target':board.first.runs+1,
@@ -26,7 +26,7 @@ Json _innings(Game g,Score s,int team)=>{'team':g.teams[team],'score':'${s.runs}
   'over':[for(final l in s.deliveries.where((l)=>l.number~/6==(s.deliveries.lastOrNull?.number??0)~/6))l.ball.mark],
   'bat':[for(final e in s.batting.entries){'name':g.label(e.key),'runs':e.value.runs,'balls':e.value.balls,
     'fours':e.value.fours,'sixes':e.value.sixes,'sr':e.value.balls==0?'—':(100*e.value.runs/e.value.balls).toStringAsFixed(1),
-    'out':e.value.out==null?(e.key==s.striker || e.key==s.partner?'Not out':'Benched'):[
+    'out':e.value.out==null?(e.key==s.displayStriker || e.key==s.displayPartner?'Not out':'Benched'):[
       e.value.out!.label,if(e.value.fielder!=null)g.label(e.value.fielder!),
       if(e.value.out!=Dismissal.runOut && e.value.dismissedBy!=null)'b ${g.label(e.value.dismissedBy!)}'].join(' · ')}],
   'bowl':[for(final e in s.bowling.entries){'name':g.label(e.key),'overs':overText(e.value.balls),
@@ -50,6 +50,8 @@ class LiveScores extends ChangeNotifier{
     return key==null || uid.isEmpty?null:Uri.parse(hostingUrl).replace(fragment:'$uid/$key').toString();
   }
   Future<void> load()async{
+    final state=jsonDecode(await archive.store.read('cloud-state')??'{}');
+    email=state['email']??'';_revision=state['revision']??'';
     if(!configured)return;
     final raw=await archive.store.read('live-settings');
     if(raw!=null){
@@ -77,7 +79,7 @@ class LiveScores extends ChangeNotifier{
     backup=true;schedule();
   });
   void schedule(){
-    if(!configured || _closed || (_links.isEmpty && !backup))return;
+    if(_paused || !configured || _closed || (_links.isEmpty && !backup))return;
     _pending=true;
     if(_running)return;
     _timer?.cancel();_timer=Timer(const Duration(milliseconds:250),_drain);
@@ -123,12 +125,13 @@ class LiveScores extends ChangeNotifier{
     _sent[path]=jsonEncode(fields);
   }
   Future<void> _drain()async{
-    if(_running || _closed)return;
+    if(_paused || _running || _closed)return;
     _running=true;_pending=false;
     status='Publishing…';notifyListeners();
     bool failed=false;
     try{
       await _authenticate();
+      if(backup || _links.isNotEmpty)await _upload();
       for(final e in Map.of(_links).entries){
         final id=e.key;
         final game=archive.games[id];
@@ -140,12 +143,8 @@ class LiveScores extends ChangeNotifier{
           for(final k in ids)k:{...publicCard(archive.games[k]!),if(series!=null)'matchNumber':series.matchNumbers[k]}};
         await _send('live/$uid/${e.value}',fields);
       }
-      if(backup){
-        final raw=await archive.store.read('index');
-        await _send('private/$uid',{'index':raw,for(final e in archive.games.entries)e.key:jsonEncode(e.value.json)});
-      }
       status='Published';
-    }catch(e){failed=true;status='Waiting to sync · check connection and Firebase setup';}
+    }catch(e){failed=true;status=e is StateError?e.message:'Waiting to sync · check connection and Firebase setup';}
     finally{
       _running=false;
       if(!_closed){
@@ -155,5 +154,136 @@ class LiveScores extends ChangeNotifier{
       }
     }
   }
+  bool _paused=false;
+  String email='', _revision='';
+  bool get linked=>email.isNotEmpty;
+  Future<void> _exclusive(Future<void> Function() action)=>_settings(()async{
+    _paused=true;_timer?.cancel();
+    while(_running){await Future<void>.delayed(const Duration(milliseconds:50));}
+    _uploadBase=null;
+    try{return await action();}finally{_paused=false;notifyListeners();schedule();}
+  });
+  Uri _db(String path)=>Uri.parse('${databaseUrl.replaceFirst(RegExp(r"/+$"),"")}/$path.json')
+    .replace(queryParameters:{'auth':_token});
+  Future<(Json?,String)> _remote() async {
+    await _authenticate();
+    final req=await _client.getUrl(_db('private/$uid'));
+    req.headers.set('X-Firebase-ETag','true');
+    final res=await req.close().timeout(const Duration(seconds:20));
+    final text=await utf8.decoder.bind(res).join().timeout(const Duration(seconds:30));
+    if(res.statusCode!=200)throw StateError('Cannot read cloud backup (${res.statusCode}).');
+    final tag=res.headers.value('etag');
+    if(tag==null)throw StateError('Cloud did not provide a revision token.');
+    final value=jsonDecode(text);
+    return (value==null?null:Map<String,dynamic>.from(value),tag);
+  }
+  Future<void> _cloudState() => archive.store.change({'cloud-state':jsonEncode({'email':email,'revision':_revision})},[]);
+  Future<void> _preserveRemote(Json data)async{
+    final key=randomId();
+    // Never overwrite a previous snapshot; failure stops the subsequent replacement.
+    await request('PUT',_db('recovery/$uid/$key'),{'savedAt':DateTime.now().toIso8601String(),'data':data});
+  }
+  (Json?,String)? _uploadBase;
+  Future<void> _upload({bool explicitlyReplace=false})async{
+    final remote=explicitlyReplace?await _remote():(_uploadBase??await _remote());
+    final old=remote.$1;
+    final records=await archive.exportRecords();
+    if(!explicitlyReplace && (old==null ? _revision.isNotEmpty :
+        _revision.isEmpty || old['_revision']!=_revision)) {
+      throw StateError('Cloud has another revision. Open Cloud account to restore or explicitly publish this device.');
+    }
+    final settings={'links':_links,'backup':true};
+    if(old!=null && !explicitlyReplace &&
+        records.entries.every((e)=>old[e.key]==e.value) &&
+        old.keys.where((k)=>!k.startsWith('_')).length==records.length &&
+        jsonEncode(old['_settings'])==jsonEncode(settings))return;
+    if(old!=null && explicitlyReplace)await _preserveRemote(old);
+    final revision=randomId();
+    final payload=<String,dynamic>{...records,'_revision':revision,
+      '_settings':{'links':_links,'backup':true}};
+    final req=await _client.putUrl(_db('private/$uid'));
+    req.headers.set('if-match',remote.$2);req.headers.set('X-Firebase-ETag','true');req.headers.contentType=ContentType.json;
+    req.write(jsonEncode(payload));
+    final res=await req.close().timeout(const Duration(seconds:20));
+    await res.drain<void>();
+    final nextTag=res.headers.value('etag');
+    _uploadBase=null;
+    if(res.statusCode==412)throw StateError('Another device saved first. Local data is safe; restore the newer cloud version.');
+    if(res.statusCode<200 || res.statusCode>=300)throw StateError('Cloud save failed (${res.statusCode}).');
+    _uploadBase=nextTag==null?null:(payload,nextTag);
+    _revision=revision;await _cloudState();
+  }
+  Future<void> publishDevice()=>_exclusive(()async{
+    await archive.checkpoint('Before explicit cloud upload');
+    await _upload(explicitlyReplace:true);
+    backup=true;await archive.store.change({'live-settings':jsonEncode({'links':_links,'backup':true})},[]);
+    status='Cloud backup saved';schedule();
+  });
+  Future<void> linkAccount(String address,String password)=>_exclusive(()async{
+    await _authenticate();
+    final before=uid;
+    await archive.checkpoint('Before linking recovery account');
+    final auth=await request('POST',Uri.https('identitytoolkit.googleapis.com','/v1/accounts:signUp',{'key':webKey}),
+      {'idToken':_token,'email':address.trim(),'password':password,'returnSecureToken':true});
+    if(auth['localId']!=before)throw StateError('Account identity changed unexpectedly. Stop and contact support.');
+    _token=auth['idToken'];_refresh=auth['refreshToken'];email=address.trim();
+    await archive.store.change({'live-auth':jsonEncode({'uid':uid,'refresh':_refresh})},[]);
+    await _cloudState();status='Account linked. Your UID and existing links are unchanged.';
+  });
+  Future<void> signIn(String address,String password)=>_exclusive(()async{
+    final auth=await request('POST',Uri.https('identitytoolkit.googleapis.com','/v1/accounts:signInWithPassword',{'key':webKey}),
+      {'email':address.trim(),'password':password,'returnSecureToken':true});
+    final incoming=auth['localId'] as String;
+    if(incoming!=uid && (uid.isNotEmpty || archive.matches.isNotEmpty || archive.profiles.isNotEmpty || archive.tournaments.isNotEmpty))
+      throw StateError('This is a different account. Existing device data and authentication were not changed. Use a fresh installation.');
+    final same=incoming==uid;
+    uid=incoming;_token=auth['idToken'];_refresh=auth['refreshToken'];email=address.trim();
+    _expires=DateTime.now().add(const Duration(minutes:50));if(!same)_revision='';
+    await archive.store.change({'live-auth':jsonEncode({'uid':uid,'refresh':_refresh})},[]);
+    await _cloudState();status='Signed in. Restore the cloud archive before scoring.';
+  });
+  Future<void> resetPassword(String address)=>request('POST',
+    Uri.https('identitytoolkit.googleapis.com','/v1/accounts:sendOobCode',{'key':webKey}),
+    {'requestType':'PASSWORD_RESET','email':address.trim()}).then((_){});
+  Future<void> restoreCloud([String? snapshot])=>_exclusive(()async{
+    final current=await _remote();
+    Json? data=current.$1;
+    if(snapshot!=null){
+      final saved=await request('GET',_db('recovery/$uid/$snapshot'));
+      data=saved==null?null:Map<String,dynamic>.from(saved['data']);
+    }
+    if(data==null)throw StateError('No cloud backup exists for this account.');
+    final records=<String,String>{for(final e in data.entries)if(!e.key.startsWith('_') && e.value is String)e.key:e.value as String};
+    await archive.restoreRecords(records);
+    final settings=data['_settings'];
+    if(settings is Map){_links=Map<String,String>.from(settings['links']??{});}
+    backup=true;
+    // Restoring an old snapshot never automatically overwrites the latest cloud archive.
+    _revision=snapshot==null?(data['_revision']??''):'';
+    await archive.store.change({'live-settings':jsonEncode({'links':_links,'backup':true})},[]);
+    await _cloudState();_sent.clear();status='Restored. Local recovery snapshot retained.';
+  });
+  Future<Map<String,String>> cloudSnapshots()async{
+    await _authenticate();
+    final url=_db('recovery/$uid');
+    final data=await request('GET',url.replace(queryParameters:{...url.queryParameters,'shallow':'true'}));
+    final found=<String,String>{};
+    if(data is Map){
+      for(final key in data.keys){
+        final saved=await request('GET',_db('recovery/$uid/$key/savedAt'));
+        found[key as String]=(saved??key).toString();
+      }
+    }
+    return Map.fromEntries(found.entries.toList()..sort((a,b)=>a.value.compareTo(b.value)));
+  }
+  Future<void> restoreLocal(String key)=>_exclusive(()async{
+    final raw=await archive.store.read(key);
+    if(raw==null)throw StateError('Snapshot missing.');
+    final saved=jsonDecode(raw);
+    if(saved['kind']=='match'){await archive.restoreMatchSnapshot(Map<String,dynamic>.from(saved));}
+    else{await archive.restoreRecords(Map<String,String>.from(saved['records']));}
+    _revision='';await _cloudState();_sent.clear();status='Local snapshot restored. Publish explicitly when ready.';
+  });
+
   @override void dispose(){_closed=true;archive.removeListener(schedule);_timer?.cancel();_client.close(force:true);super.dispose();}
 }

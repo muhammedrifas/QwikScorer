@@ -8,12 +8,14 @@ class Scorebook extends StatelessWidget {
   final Game game;
   final List<Score> board;
   final bool history;
+  final void Function(int,int)? editBall;
+  final ValueChanged<int>? editPlayers;
   final ValueChanged<String>? rename;
-  const Scorebook(this.game,this.board,this.rename,{required this.history,super.key});
+  const Scorebook(this.game,this.board,this.rename,{required this.history,this.editBall,this.editPlayers,super.key});
   @override
   Widget build(BuildContext c) => ListView(padding:const EdgeInsets.all(16),children:[
     for(int k=board.length-1;k>=0;k--) ...[
-      Tag('Innings ${k+1}',color:lime),
+      Row(children:[Tag('Innings ${k+1}',color:lime),const Spacer(),if(editPlayers!=null)TextButton(onPressed:()=>editPlayers!(k),child:const Text('Correct players'))]),
       Text('${game.teams[game.innings[k].team]}   ${board[k].runs}/${board[k].wickets}',
         style:Theme.of(c).textTheme.headlineSmall?.copyWith(fontWeight:FontWeight.w800)),
       Text('${overText(board[k].balls)} overs · ${board[k].end ?? 'In progress'}'),
@@ -23,7 +25,7 @@ class Scorebook extends StatelessWidget {
   List<Widget> log(int k){
     final lines=board[k].deliveries;
     if(lines.isEmpty) return [const Text('The first delivery will appear here.')];
-    return [for(final l in lines.reversed) ListTile(contentPadding:EdgeInsets.zero,
+    return [for(final l in lines.reversed) ListTile(onLongPress:editBall==null?null:()=>editBall!(k,lines.indexOf(l)),contentPadding:EdgeInsets.zero,
       leading:CircleAvatar(backgroundColor:l.dismissed!=null?coral:panel,
         child:FittedBox(child:Padding(padding:const EdgeInsets.all(4),child:Text(l.ball.mark,
           style:TextStyle(color:l.dismissed!=null?ink:lime,fontWeight:FontWeight.bold))))),
@@ -44,7 +46,7 @@ class Scorebook extends StatelessWidget {
         Dismissal.caught=>assist.isEmpty?'Caught · b $bowler':'c $assist · b $bowler',
         Dismissal.stumped=>assist.isEmpty?'Stumped · b $bowler':'st $assist · b $bowler',
         Dismissal.runOut=>assist.isEmpty?'Run out':'Run out ($assist)',
-        null=>e.key==s.striker || e.key==s.partner?'Not out':'Benched',
+        null=>e.key==s.displayStriker || e.key==s.displayPartner?'Not out':'Benched',
         _=>'${b.out!.label} · $bowler',
       };
       batRows.add([e.key,detail,'${b.runs}','${b.balls}','${b.fours}','${b.sixes}',

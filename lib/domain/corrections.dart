@@ -23,7 +23,7 @@ Innings effectiveInnings(Innings innings) {
       }
       if (start < 0) throw StateError('Over has not started');
       final revised = [ChangeBowler(event.player),
-        ...plays.getRange(start,end).where((e) => e is! ChangeBowler)];
+        ...plays.getRange(start,end).where((e) => e is! ChangeBowler).map((e)=>e is Ball && e.creditedBowler!=null ? Play.read({...e.json,'creditedBowler':event.player}):e)];
       plays.replaceRange(start,end,revised);
     } else if (event is CorrectBatter) {
       // The most recent entry is the start of this stint, including a return from the bench.
@@ -36,7 +36,7 @@ Innings effectiveInnings(Innings innings) {
         } else {
           final ball = entry as Ball;
           plays[index] = Ball(ball.type,ball.runs,wicket:ball.wicket,partnerOut:ball.partnerOut,
-            next:event.player,rebowl:ball.rebowl,allOut:ball.allOut,fielder:ball.fielder);
+            creditedDismissed:ball.creditedDismissed,creditedBatter:ball.creditedBatter,creditedBowler:ball.creditedBowler,next:event.player,rebowl:ball.rebowl,allOut:ball.allOut,fielder:ball.fielder);
         }
       } else if (first == event.previous) {
         first = event.player;

@@ -61,6 +61,9 @@ Game trimUnused(Game g) {
     for(final e in i.events) {
       if(e is CorrectOver) used.add(e.player);
       if(e is CorrectBatter) used.addAll([e.previous,e.player]);
+      if(e is Ball && e.creditedDismissed!=null) used.add(e.creditedDismissed!);
+      if(e is Ball && e.creditedBatter!=null) used.add(e.creditedBatter!);
+      if(e is Ball && e.creditedBowler!=null) used.add(e.creditedBowler!);
       if(e is Ball && e.fielder!=null) used.add(e.fielder!);
       if(e is Ball && e.next != null) used.add(e.next!);
       if(e is Bench && e.player != null) used.add(e.player!);

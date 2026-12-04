@@ -27,6 +27,9 @@ class Score {
   final Map<BallType,int> extras = {};
   late String striker, bowler;
   String? partner;
+  final Map<String,String> creditedPlayers={};
+  String get displayStriker=>creditedPlayers[striker]??striker;
+  String? get displayPartner=>partner==null?null:(creditedPlayers[partner]??partner);
   int runs = 0, wickets = 0, balls = 0;
   String? end;
   bool awaitingBowler=false;
@@ -92,8 +95,11 @@ class Score {
     if(e.allOut && (e.wicket==null || e.next!=null)) throw StateError('All out requires a final wicket');
     final facing = striker;
     final victim = e.wicket == null ? null : (e.partnerOut ? partner! : facing);
-    final batter = _bat(facing);
-    final pitcher = bowling.putIfAbsent(bowler, Bowling.new);
+    final creditedFacing = e.creditedBatter ?? facing;
+    final creditedBowler = e.creditedBowler ?? bowler;
+    creditedPlayers[facing]=creditedFacing;
+    final batter = _bat(creditedFacing);
+    final pitcher = bowling.putIfAbsent(creditedBowler, Bowling.new);
     final number = balls;
     runs += e.total;
     if(e.legal) { balls++; pitcher.balls++; }
@@ -108,9 +114,9 @@ class Score {
     if(e.runs.isOdd) _rotate();
     if(victim != null) {
       wickets++;
-      final dismissed = _bat(victim);
+      final dismissed = _bat(e.creditedDismissed ?? (e.partnerOut ? victim : creditedFacing));
       dismissed.out = e.wicket;
-      dismissed.dismissedBy = bowler;
+      dismissed.dismissedBy = creditedBowler;
       dismissed.fielder = e.fielder;
       if(e.wicket != Dismissal.runOut) pitcher.wickets++;
       final survivors = teamSize == null ? null : teamSize - wickets;
@@ -122,7 +128,7 @@ class Score {
     if(balls >= limit * 6) end = 'Over limit';
     if(e.allOut) end='All out';
     if(target != null && runs >= target) end = 'Target reached';
-    deliveries.add(DeliveryLine(e,facing,bowler,victim,number,runs,wickets));
+    deliveries.add(DeliveryLine(e,creditedFacing,creditedBowler,victim == null ? null : (e.creditedDismissed ?? (e.partnerOut ? victim : creditedFacing)),number,runs,wickets));
   }
 }
 
@@ -158,6 +164,9 @@ void validateSavedMatch(Game game) {
         requirePlayer(event.previous,batting);
         requirePlayer(event.player,batting);
       }
+      if(event is Ball && event.creditedDismissed!=null) requirePlayer(event.creditedDismissed!,batting);
+      if(event is Ball && event.creditedBatter!=null) requirePlayer(event.creditedBatter!,batting);
+      if(event is Ball && event.creditedBowler!=null) requirePlayer(event.creditedBowler!,1-batting);
       if(event is Ball && event.fielder!=null) requirePlayer(event.fielder!,1-batting);
       if (event is Ball && event.next != null) requirePlayer(event.next!, batting);
       if (event is ChangeBowler) requirePlayer(event.player, 1 - batting);

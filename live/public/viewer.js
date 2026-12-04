@@ -30,7 +30,15 @@ function matchSummary(card,innings,count){
   top.append(title,badge);
   const line=elem('div');
   line.className='score-line';
-  line.append(elem('strong',innings.score),elem('span',innings.team));
+  const played=rows(card.innings);
+  const teams=rows(card.teams).length ? rows(card.teams) : played.map(i=>i.team);
+  for(const team of teams){
+    const result=played.find(i=>i.team===team);
+    const row=elem('div');row.className='team-score-row';
+    row.append(elem('span',team),elem('strong',result?result.score:'—'),
+      elem('small',result?result.overs+' ov':'Yet to bat'));
+    line.append(row);
+  }
   let situation=innings.overs+' / '+card.overs+' overs';
   if(phase==='final')situation=card.status;
   else if(phase==='live' && card.target && Number.isInteger(innings.legalBalls)){
@@ -52,6 +60,16 @@ function matchSummary(card,innings,count){
     }
   }
   return box;
+}
+function compareStats(a,b,bat){
+  const rate=p=>p.balls>0?p.runs/p.balls:-1;
+  const legal=p=>p.legalBalls??(Math.trunc(Number(p.overs))*6+Math.round((Number(p.overs)%1)*10));
+  const econ=p=>legal(p)>0?p.conceded/legal(p):Infinity;
+  const avg=p=>p.wickets>0?p.conceded/p.wickets:Infinity;
+  const cmp=(x,y)=>x<y?-1:x>y?1:0;
+  return (bat ? b.runs-a.runs || cmp(rate(b),rate(a)) || a.innings-b.innings :
+    b.wickets-a.wickets || cmp(econ(a),econ(b)) || cmp(avg(a),avg(b))) ||
+    String(a.name).localeCompare(String(b.name));
 }
 function render(){
   const root=snapshot||{},list=byId('matches'),stats=byId('stats');
@@ -79,7 +97,7 @@ function render(){
       const d=disclosure(bat?'batStats':'bowlStats',bat?'Batting':'Bowling');
       const fields=bat?[['Player','name'],['Inns','innings'],['Runs','runs'],['Balls','balls'],['HS','high'],['SR','sr']]:
         [['Player','name'],['Overs','overs'],['Runs','conceded'],['Wkts','wickets'],['Econ','econ']];
-      d.append(table(fields,[...data].sort((a,b)=>bat?b.runs-a.runs:b.wickets-a.wickets)));stats.append(d);
+      d.append(table(fields,[...data].sort((a,b)=>compareStats(a,b,bat))));stats.append(d);
     }
   }
 }

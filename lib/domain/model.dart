@@ -25,7 +25,7 @@ sealed class Play {
   static Play read(Json j) => switch (j['kind']) {
     'ball' => Ball(BallType.values.byName(j['type']), j['runs'],
       wicket: j['wicket'] == null ? null : Dismissal.values.byName(j['wicket']),
-      fielder:j['fielder'], allOut:j['allOut'] ?? false, partnerOut: j['partnerOut'], next: j['next'], rebowl: j['rebowl']),
+      creditedDismissed:j['creditedDismissed'], creditedBatter:j['creditedBatter'], creditedBowler:j['creditedBowler'], fielder:j['fielder'], allOut:j['allOut'] ?? false, partnerOut: j['partnerOut'], next: j['next'], rebowl: j['rebowl']),
     'correctOver' => CorrectOver(j['over'],j['player']),
     'correctBatter' => CorrectBatter(j['previous'],j['player']),
     'swap' => const Swap(),
@@ -41,10 +41,10 @@ class Ball extends Play {
   final int runs; // Physical runs, excluding the fixed penalty.
   final Dismissal? wicket;
   final bool partnerOut, rebowl;
-  final String? next, fielder;
+  final String? next, fielder, creditedBatter, creditedBowler, creditedDismissed;
   final bool allOut;
   const Ball(this.type, this.runs, {this.wicket, this.partnerOut = false,
-    this.next, this.fielder, this.allOut=false, this.rebowl = true});
+    this.next, this.fielder, this.creditedBatter, this.creditedBowler, this.creditedDismissed, this.allOut=false, this.rebowl = true});
   bool get penalty => type == BallType.wide || type == BallType.noBall;
   bool get legal => !penalty || !rebowl;
   int get total => runs + (penalty ? 1 : 0);
@@ -56,7 +56,7 @@ class Ball extends Play {
   }
   @override
   Json get json => {'kind':'ball','type':type.name,'runs':runs,'wicket':wicket?.name,
-    'fielder':fielder,'allOut':allOut,'partnerOut':partnerOut,'next':next,'rebowl':rebowl};
+    'creditedDismissed':creditedDismissed,'creditedBatter':creditedBatter,'creditedBowler':creditedBowler,'fielder':fielder,'allOut':allOut,'partnerOut':partnerOut,'next':next,'rebowl':rebowl};
 }
 
 class Swap extends Play {

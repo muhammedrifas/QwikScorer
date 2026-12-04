@@ -66,7 +66,7 @@ class StatsPage extends StatelessWidget{
       Widget list(bool bat){
         final sorted=ids.toList()..sort((a,b){
           final x=totals[a]??Figures(),y=totals[b]??Figures();
-          final cmp=bat?y.runs.compareTo(x.runs):y.wickets.compareTo(x.wickets);
+          final cmp=compareFigures(x,y,bat);
           return cmp!=0?cmp:archive.profiles[a]!.name.compareTo(archive.profiles[b]!.name);
         });
         if(sorted.isEmpty)return const Center(child:Text('No players yet.'));

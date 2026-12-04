@@ -22,7 +22,7 @@ class Figures {
   String get economy=>legal==0?'—':(6*conceded/legal).toStringAsFixed(2);
   Json row(String name)=>{'name':name,'matches':matches,'innings':batInnings,'runs':runs,'balls':balls,
     'fours':fours,'sixes':sixes,'outs':outs,'high':high,'sr':strikeRate,'spells':bowlInnings,
-    'overs':overText(legal),'conceded':conceded,'wickets':wickets,'econ':economy};
+    'legalBalls':legal,'overs':overText(legal),'conceded':conceded,'wickets':wickets,'econ':economy};
 }
 
 Map<String,Figures> playerStats(Iterable<Game> games){
@@ -36,7 +36,7 @@ Map<String,Figures> playerStats(Iterable<Game> games){
         final id=g.players[e.key]?.profile;
         if(id==null)continue;
         final b=e.value, f=totals[id]!;
-        f.batInnings++; f.runs+=b.runs; f.balls+=b.balls; f.fours+=b.fours;
+        if(b.balls>0 || b.runs>0 || b.out!=null) f.batInnings++; f.runs+=b.runs; f.balls+=b.balls; f.fours+=b.fours;
         f.sixes+=b.sixes; f.high=max(f.high,b.runs); if(b.out!=null)f.outs++;
       }
       for(final e in s.bowling.entries){
@@ -48,4 +48,23 @@ Map<String,Figures> playerStats(Iterable<Game> games){
     }
   }
   return totals;
+}
+
+/// Ascending comparator: best figures first. Undefined rates rank last.
+int compareFigures(Figures a, Figures b, bool batting) {
+  double rate(int runs, int balls) => balls == 0 ? -1 : runs / balls;
+  double economy(Figures f) => f.legal == 0 ? double.infinity : f.conceded / f.legal;
+  double average(Figures f) => f.wickets == 0 ? double.infinity : f.conceded / f.wickets;
+  if (batting) {
+    final runs = b.runs.compareTo(a.runs);
+    if (runs != 0) return runs;
+    final strike = rate(b.runs, b.balls).compareTo(rate(a.runs, a.balls));
+    if (strike != 0) return strike;
+    return a.batInnings.compareTo(b.batInnings);
+  }
+  final wickets = b.wickets.compareTo(a.wickets);
+  if (wickets != 0) return wickets;
+  final econ = economy(a).compareTo(economy(b));
+  if (econ != 0) return econ;
+  return average(a).compareTo(average(b));
 }

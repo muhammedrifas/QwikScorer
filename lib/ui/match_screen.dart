@@ -13,6 +13,7 @@ import 'scorecard.dart';
 import 'roster.dart';
 import 'settings.dart';
 import 'theme.dart';
+import 'history_editor.dart';
 
 class MatchScreen extends StatefulWidget {
   final MatchController controller;
@@ -26,6 +27,7 @@ class MatchScreen extends StatefulWidget {
 }
 class _MatchScreenState extends State<MatchScreen> {
   int tab=0;
+  bool _historyCheckpointed=false;
   MatchController get ctl=>widget.controller;
   Game get game=>ctl.game;
   Score get score=>ctl.board.last;
@@ -37,6 +39,19 @@ class _MatchScreenState extends State<MatchScreen> {
       SnackBar(content:Text(e.message.toString()))); }
     catch(_){ if(mounted) ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content:Text('Could not save. Your previous score is intact. Try again.'))); }
+  }
+  Future<void> editHistory(int innings,[int? delivery]) async {
+    final next=await sheet<Game>(context,'Correct innings ${innings+1}',HistoryEditor(game,innings,delivery:delivery));
+    if(next==null || !mounted)return;
+    final revised=scores(next)[innings];
+    final yes=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(title:const Text('Save correction?'),
+      content:Text('Revised innings: ${revised.runs}/${revised.wickets} (${overText(revised.balls)} ov). Statistics will update. A match-only snapshot is kept before the first correction in this editing session.'),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Save'))]));
+    if(yes==true){
+      if(!_historyCheckpointed){await widget.archive.checkpointMatch(widget.item.id);_historyCheckpointed=true;}
+      await save(next);
+    }
   }
   Future<void> rename(String id) async {
     if(score.awaitingBowler)return;
@@ -117,7 +132,7 @@ class _MatchScreenState extends State<MatchScreen> {
         if(!score.closed) const PopupMenuItem(value:'declare',child:Text('Declare innings'))])]),
     body:SafeArea(child:Align(alignment:Alignment.topCenter,child:ConstrainedBox(
       constraints:const BoxConstraints(maxWidth:680),child:AbsorbPointer(absorbing:ctl.saving,
-        child:tab==0?live():Scorebook(game,ctl.board,null,history:tab==2))))),
+        child:tab==0?live():Scorebook(game,ctl.board,null,history:tab==2,editBall:(i,d)=>editHistory(i,d),editPlayers:(i)=>editHistory(i)))))),
     bottomNavigationBar:NavigationBar(height:65,selectedIndex:tab,
       onDestinationSelected:(i)=>setState(()=>tab=i),destinations:const [
       NavigationDestination(icon:Icon(Icons.sports_cricket_outlined),label:'Scorer'),
@@ -145,6 +160,11 @@ class _MatchScreenState extends State<MatchScreen> {
         Wrap(spacing:16,crossAxisAlignment:WrapCrossAlignment.center,children:[Text('${s.runs}/${s.wickets}',
           style:const TextStyle(fontSize:54,height:1.05,letterSpacing:-3,fontWeight:FontWeight.w900)),
           Text('${overText(s.balls)} / ${game.overs} ov',style:const TextStyle(fontSize:16,fontWeight:FontWeight.bold))]),
+        const Divider(color:Color(0x55000000)),
+        for(final side in [0,1]) if(side != game.innings.last.team)
+          Row(children:[Expanded(child:Text(game.teams[side],style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))),
+            Text(chase?'${ctl.board.first.runs}/${ctl.board.first.wickets} (${overText(ctl.board.first.balls)} ov)':'Yet to bat',
+              style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold))]),
         if(chase)...[const SizedBox(height:8),Text(complete?outcome(game,ctl.board):
           'Need ${ctl.board.first.runs+1-s.runs} from ${game.overs*6-s.balls} balls',
           style:const TextStyle(fontWeight:FontWeight.w700))]])));

@@ -1,7 +1,7 @@
 name: crease
 description: A local, ball-by-ball scorer for short-format cricket.
 publish_to: none
-version: 3.1.0+5
+version: 3.2.1+7
 environment:
   sdk: '>=3.13.0 <4.0.0'
   flutter: '>=3.47.0'
